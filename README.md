@@ -174,8 +174,10 @@ See [`docs/LIMITS.md`](docs/LIMITS.md). The short version:
 * The `docs/` method and limits pages are written so a new maintainer can decide
   whether a change is a bug fix or a policy change.
 
-## Repository link for the submission
+## Repository
 
-Place the public GitHub URL in `GITHUB_URL.txt` at the submission root, first
-line, e.g. `https://github.com/<user>/paper-pdf-reader`. The file is intentionally
-not created here because the URL must point at the published copy.
+Public repository: **<https://github.com/zyx2796/paper-pdf-reader>**
+
+The submission root also carries `GITHUB_URL.txt` with the same link on its first
+line, as the task requires. The repository is public, so the work can be read
+without signing in, with `SKILL.md` at its root.
