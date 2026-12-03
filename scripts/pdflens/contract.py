@@ -210,6 +210,21 @@ def build_result(model: dict, report: dict, paths: dict, case: dict, case_id: st
             "formulas": len(model["formulas"]),
             "references": len(model["references"]),
         },
+        "structure": {
+            "blocks": report["traceability"]["blocks"],
+            "headings": len([b for b in model["blocks"] if b.get("role") == "heading"]),
+            "tables": len(model["tables"]),
+            "figures": len(model["figures"]),
+            "formulas": len(model["formulas"]),
+            "references": len(model["references"]),
+        },
+        "coverage": {
+            "pages": model["n_pages"],
+            "pages_with_text": model["n_pages"] - len(model["scanned_pages"]),
+            "chars_emitted_ratio": report["accounting"]["ratio"],
+            "chars_in_file": report["accounting"]["pdf_alnum_chars"],
+            "chars_inside_figure_regions": report["accounting"]["chars_inside_figure_regions"],
+        },
         "contract": contract if contract else {"note": "case.json declared no output_contract; see document/qa"},
         "evidence": {
             "policy": "every block carries page (1-based) + bbox in PDF points + reading order",
