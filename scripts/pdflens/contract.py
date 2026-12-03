@@ -136,7 +136,12 @@ def _value_for(name: str, model: dict, report: dict) -> tuple:
     if target == "references":
         return model["references"], artifact
     if target == "full_text":
-        return "document.md", artifact
+        md_path = os.path.join(model.get("_out_dir") or "", "document.md")
+        try:
+            with open(md_path, encoding="utf-8") as fh:
+                return fh.read(), artifact
+        except OSError:
+            return "document.md", artifact
     if target == "structure":
         return {"headings": struct["headings"], "sections": struct["sections"],
                 "levels": struct["levels"]}, artifact

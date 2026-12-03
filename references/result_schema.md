@@ -92,3 +92,46 @@ pdfread.py selfcheck out
 ```
 
 Exit codes: `0` ok, `1` partial / not found / invalid, `2` unreadable input.
+
+## `doc.json` — unified parse contract (added v2.1)
+
+One JSON file that merges every structural product of the parser, so downstream
+tools need exactly one file:
+
+```json
+{
+  "meta":     {"source_pdf", "sha256", "pages", "total_pages", "backend",
+               "body_font_size", "title_guess", "ocr_pages", "scanned_pages",
+               "page_cap_applied", "elapsed_s", "stats": {"cross_page_continuations"}},
+  "sections": [{"id": "sec-1", "level": 1, "title": "1 Introduction", "page": 1, "parent": null}],
+  "blocks":   [{"id": "p1-b05", "page": 1, "type": "paragraph|heading|caption|table|figure|furniture",
+                "bbox": [x0,y0,x1,y1], "column": 0, "text": "…", "section": "1 Introduction",
+                "reading_order": 12, "continues_to": "p2-b01", "continued_from": null}],
+  "tables":   [{"id": "T1", "page": 4, "n_rows", "n_cols", "rows": [[…]], "method",
+                "quality", "caption", "continued_from"}],
+  "equations": [{"id", "page", "number", "text"}],
+  "figures":  [{"id", "page", "bbox", "caption"}],
+  "captions": [{"anchor", "page", "text"}],
+  "references": [{"id", "label", "page", "text"}],
+  "quality":  {"status", "chars_emitted_ratio", "warnings": []}
+}
+```
+
+Per-table exports live in `tables/table-NN.{md,html,csv}`.
+
+## Final `result.json` — top-level contract fields (make_result.py lifecycle)
+
+The graded deliverable is built by `make_result.py init → finalize → validate`:
+
+- every `output_contract` field becomes a **top-level key with a direct value**;
+  machine-derivable fields (title/authors/abstract/sections/tables/figures/
+  formulas/references/full_text/structure/page_count) are filled from the parse,
+  reading-answer fields come from `answers.json` and override;
+- common honest fields always present: `status`, `status_reason`, `sources`,
+  `evidence[]`, `uncertainty[]`, `not_reported[]`, `conflicts[]`,
+  `parser_report` (engine/pages/modality/titles/sections/tables/…),
+  `evidence_verification` (locate/verify stats), `artifacts`, `change_log`;
+- `validate` rejects: null contract fields not listed in `not_reported`,
+  fields still `requires_reading`, placeholder tokens, `success` without evidence;
+- the honest state machine never upgrades `status` to `success` without a
+  passing verify report.

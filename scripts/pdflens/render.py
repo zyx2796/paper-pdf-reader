@@ -309,7 +309,111 @@ def write_all(model: dict, report: dict, out_dir: str, title: str | None = None)
     paths["run_log"] = os.path.join(out_dir, "run.log")
     write_text(paths["run_log"], "\n".join(model["log"]) + "\n")
 
+    paths["doc_json"] = os.path.join(out_dir, "doc.json")
+    write_json(paths["doc_json"], build_doc_json(model, report))
+    write_tables_csv(model["tables"], out_dir)
+
     return paths
+
+
+# --------------------------------------------------------------------------
+# unified doc.json contract (meta/sections/blocks/tables/equations/figures/
+# captions/references/quality) and per-table CSV exports
+# --------------------------------------------------------------------------
+def _grid_rows(t: dict) -> list:
+    grid = t.get("grid")
+    if isinstance(grid, list) and grid and isinstance(grid[0], (list, tuple)):
+        return [[("" if c is None else str(c)) for c in row] for row in grid]
+    md = t.get("markdown") or ""
+    rows = [r.strip() for r in md.splitlines() if r.strip() and not set(r.strip()) <= set("|:- ")]
+    return [[c.strip() for c in r.strip("|").split("|")] for r in rows]
+
+
+def build_doc_json(model: dict, report: dict) -> dict:
+    sec_title = {s["id"]: (s.get("title") or "") for s in model["sections"]}
+    type_map = {"heading": "heading", "caption": "caption", "table": "table",
+                "figure": "figure", "figure_label": "figure", "furniture": "furniture"}
+    blocks = []
+    for b in model["blocks"]:
+        role = b.get("role") or "body"
+        blocks.append({
+            "id": b["id"], "page": b["page"], "type": type_map.get(role, "paragraph"),
+            "bbox": [round(x, 1) for x in (b.get("bbox") or [])],
+            "column": b.get("col"), "text": b.get("text", ""),
+            "section": sec_title.get(b.get("section") or "", "") if b.get("section") else "",
+            "reading_order": b.get("global_order"),
+            "continues_to": b.get("continues_to"),
+            "continued_from": b.get("continued_from"),
+        })
+    # cross-page paragraph continuation links (pipeline sets these in place)
+    tables = []
+    for i, t in enumerate(model["tables"], 1):
+        tables.append({
+            "id": t.get("id") or f"T{i}", "block": t.get("id"), "page": t.get("page"),
+            "bbox": [round(x, 1) for x in (t.get("bbox") or [])],
+            "n_rows": t.get("n_rows"), "n_cols": t.get("n_cols"),
+            "rows": _grid_rows(t),
+            "method": t.get("method") or t.get("strategy") or "",
+            "quality": t.get("quality") or "",
+            "caption": t.get("caption") or "",
+            "continued_from": t.get("continued_from"),
+        })
+    equations = []
+    for e in model["formulas"]:
+        equations.append({
+            "id": e.get("id"), "page": e.get("page"),
+            "number": e.get("number"),
+            "text": (e.get("linear") or e.get("raw") or "")[:300],
+        })
+    figures = []
+    for i, f in enumerate(model["figures"], 1):
+        figures.append({
+            "id": f.get("id") or f"F{i}", "page": f.get("page"),
+            "bbox": [round(x, 1) for x in (f.get("bbox") or [])],
+            "caption": f.get("caption") or "",
+        })
+    captions = [{"anchor": b["id"], "page": b["page"], "text": b["text"]}
+                for b in blocks if b["type"] == "caption"]
+    meta = {
+        "source_pdf": os.path.basename(model["pdf_path"]),
+        "sha256": model.get("sha256"),
+        "pages": model.get("n_pages"),
+        "total_pages": model.get("total_pages"),
+        "backend": "pymupdf+pdflens",
+        "body_font_size": (model.get("profile") or {}).get("body_size"),
+        "title_guess": (model.get("metadata") or {}).get("title") or "",
+        "ocr_pages": [p.get("page") for p in (model.get("scanned_pages") or []) if p.get("ocr", {}).get("status") == "ok"],
+        "scanned_pages": [p.get("page") for p in (model.get("scanned_pages") or [])],
+        "page_cap_applied": model.get("page_cap_applied", False),
+        "elapsed_s": model.get("elapsed_s"),
+        "stats": {
+            "dehyphenated": (model.get("open_notes") or []),
+            "cross_page_continuations": sum(1 for b in blocks if b.get("continues_to")),
+        },
+    }
+    quality = {
+        "status": report.get("status"),
+        "chars_emitted_ratio": (report.get("accounting") or {}).get("ratio"),
+        "warnings": [c.get("detail") for c in (report.get("checks") or []) if c.get("status") in ("warn", "fail")][:30],
+    }
+    return {"meta": meta, "sections": [
+                {"id": s["id"], "level": s.get("level"), "title": s.get("title") or "",
+                 "page": s.get("page"), "parent": s.get("parent")}
+                for s in model["sections"]],
+            "blocks": blocks, "tables": tables, "equations": equations,
+            "figures": figures, "captions": captions,
+            "references": [{"id": r.get("id"), "label": r.get("label"), "page": r.get("page"),
+                            "text": (r.get("text") or "")[:200]} for r in model["references"]],
+            "quality": quality}
+
+
+def write_tables_csv(tables: list, out_dir: str) -> None:
+    import csv as _csv
+    tdir = ensure_dir(os.path.join(out_dir, "tables"))
+    for i, t in enumerate(tables, 1):
+        rows = _grid_rows(t)
+        with open(os.path.join(tdir, f"table-{i:02d}.csv"), "w", encoding="utf-8", newline="") as f:
+            _csv.writer(f).writerows(rows)
 
 
 def render_pages_txt(model: dict, page_lines: dict, out_dir: str) -> str:
