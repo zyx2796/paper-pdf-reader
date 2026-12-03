@@ -1,0 +1,221 @@
+{
+ "status": "success",
+ "checks": [
+  {
+   "id": "text_completeness",
+   "status": "pass",
+   "metric": 0.9881,
+   "detail": "30062 of 30424 prose characters emitted (31546 in file, 1122 inside figure regions)",
+   "weight": "major"
+  },
+  {
+   "id": "page_coverage",
+   "status": "pass",
+   "metric": "15/15",
+   "detail": "every page produced blocks",
+   "weight": "major"
+  },
+  {
+   "id": "unreadable_glyphs",
+   "status": "pass",
+   "metric": 0.0,
+   "detail": "0 characters without a Unicode mapping (0.0% of the text), each located in qa_report.unicode.samples",
+   "weight": "major"
+  },
+  {
+   "id": "reading_order",
+   "status": "pass",
+   "metric": 0,
+   "detail": "0 multi-column pages, 10 full-width elements",
+   "weight": "major"
+  },
+  {
+   "id": "duplicate_text",
+   "status": "pass",
+   "metric": 0,
+   "detail": "identical long blocks would indicate a double emission",
+   "weight": "major"
+  },
+  {
+   "id": "section_hierarchy",
+   "status": "pass",
+   "metric": "11 headings / 8 numbered",
+   "detail": "levels present: [1, 2]",
+   "weight": "major"
+  },
+  {
+   "id": "table_grid",
+   "status": "pass",
+   "metric": 1.0,
+   "detail": "lowest table region->cell character coverage",
+   "weight": "major"
+  },
+  {
+   "id": "formula_fidelity",
+   "status": "pass",
+   "metric": "2/6",
+   "detail": "display equations recovered; equation-number tags found on the page: 0",
+   "weight": "major"
+  },
+  {
+   "id": "evidence_locators",
+   "status": "pass",
+   "metric": 1.0,
+   "detail": "158/158 blocks carry an in-page bbox",
+   "weight": "major"
+  }
+ ],
+ "accounting": {
+  "pdf_alnum_chars": 31546,
+  "chars_inside_figure_regions": 1122,
+  "prose_budget": 30424,
+  "output_alnum_chars": 30062,
+  "ratio": 0.9881,
+  "delta": 362,
+  "worst_pages": [
+   {
+    "page": 14,
+    "pdf": 610,
+    "out": 16,
+    "in_figures": 400,
+    "ratio": 0.076
+   },
+   {
+    "page": 15,
+    "pdf": 619,
+    "out": 72,
+    "in_figures": 400,
+    "ratio": 0.329
+   },
+   {
+    "page": 1,
+    "pdf": 2368,
+    "out": 2340,
+    "in_figures": 0,
+    "ratio": 0.988
+   },
+   {
+    "page": 2,
+    "pdf": 3490,
+    "out": 3490,
+    "in_figures": 0,
+    "ratio": 1.0
+   },
+   {
+    "page": 3,
+    "pdf": 1461,
+    "out": 1461,
+    "in_figures": 0,
+    "ratio": 1.0
+   }
+  ],
+  "note": "ratio > 1 means table text was counted twice (cells rendered as markdown and as cells); chars_inside_figure_regions are axis/panel labels that are not emitted as prose"
+ },
+ "table_coverage": [
+  {
+   "table": "tbl-6-1",
+   "page": 6,
+   "cells_with_text": 21,
+   "grid": [
+    6,
+    5
+   ],
+   "region_alnum": 160,
+   "cell_alnum": 160,
+   "coverage": 1.0,
+   "merged_cells": 0,
+   "method": "h_rules_whitespace"
+  },
+  {
+   "table": "tbl-8-1",
+   "page": 8,
+   "cells_with_text": 36,
+   "grid": [
+    10,
+    5
+   ],
+   "region_alnum": 279,
+   "cell_alnum": 279,
+   "coverage": 1.0,
+   "merged_cells": 0,
+   "method": "h_rules_whitespace"
+  },
+  {
+   "table": "tbl-9-1-108",
+   "page": 9,
+   "cells_with_text": 23,
+   "grid": [
+    8,
+    3
+   ],
+   "region_alnum": 352,
+   "cell_alnum": 352,
+   "coverage": 1.0,
+   "merged_cells": 0,
+   "method": "find_tables:lines"
+  },
+  {
+   "table": "tbl-10-1-3936",
+   "page": 10,
+   "cells_with_text": 18,
+   "grid": [
+    6,
+    3
+   ],
+   "region_alnum": 451,
+   "cell_alnum": 451,
+   "coverage": 1.0,
+   "merged_cells": 0,
+   "method": "find_tables:lines"
+  }
+ ],
+ "traceability": {
+  "blocks": 158,
+  "with_page_and_bbox": 158,
+  "bbox_inside_page": 158,
+  "share": 1.0
+ },
+ "unicode": {
+  "flags": {
+   "replacement_char": 0,
+   "control_char": 0,
+   "private_use": 0,
+   "cid_artefact": 0
+  },
+  "unreadable_total": 0,
+  "samples": [],
+  "status": "clean"
+ },
+ "order": {
+  "pages_with_multiple_columns": 0,
+  "full_width_elements": 10,
+  "warnings": [],
+  "warning_count": 0,
+  "duplicate_block_texts": 0,
+  "duplicate_pairs": []
+ },
+ "structure": {
+  "headings": 11,
+  "sections": 11,
+  "numbered_sections": 8,
+  "levels": [
+   1,
+   2
+  ],
+  "max_level": 2,
+  "references": 40,
+  "references_with_year": 40,
+  "formulas": 6,
+  "formulas_numbered": 2,
+  "formula_numbers": [
+   "1",
+   "3"
+  ],
+  "formula_number_tags": 0,
+  "figures": 6,
+  "tables": 4,
+  "captions_linked": 7,
+  "toc_entries": 22
+ },
+ "_example": "EXAMPLE OUTPUT - illustrative only."
+}

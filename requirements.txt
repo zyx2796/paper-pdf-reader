@@ -1,0 +1,6 @@
+# Only one hard dependency. Everything else is optional and detected at runtime.
+pymupdf>=1.23,<2          # PyMuPDF: text layer, bboxes, table finder, rendering
+
+# Optional, for scanned pages (the skill works without them and says so):
+# pytesseract>=0.3        # needs the tesseract binary on PATH, or PDFLENS_OCR_CMD
+# pdfplumber>=0.10        # not used by default; kept as a cross-check you can add

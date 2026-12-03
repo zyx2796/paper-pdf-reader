@@ -1,0 +1,12 @@
+{
+  "case_id": "example-reading-001",
+  "task": "阅读论文并回答：模型用了什么优化器与学习率调度？给页码依据。",
+  "material": {"pdf": "paper.pdf"},
+  "output_contract": {
+    "title": "论文标题（原文）",
+    "optimizer": "优化器名称与超参数，附页码",
+    "lr_schedule": "学习率调度方式，附页码与原文",
+    "reported_bleu": "论文报告的 BLEU 数值，附页码",
+    "uncertainty": "材料未报告或无法判断的项"
+  }
+}
