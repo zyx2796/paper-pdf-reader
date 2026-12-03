@@ -81,6 +81,11 @@ def _field_names(spec) -> list:
     return []
 
 
+def contract_fields(case: dict) -> list:
+    """The field names a case asks for, in declaration order (public alias)."""
+    return _field_names(_contract_spec(case))
+
+
 def _caption_text(model: dict, table: dict) -> str | None:
     """Caption linked to a table block, if the two were matched on the page."""
     for b in model["blocks"]:

@@ -1,0 +1,45 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "chars": 2368,
+   "blocks": 17,
+   "columns": 1,
+   "tables": 0,
+   "furniture_lines": 0,
+   "unreadable_chars": 0,
+   "flags": []
+  },
+  {
+   "page": 2,
+   "chars": 3491,
+   "blocks": 8,
+   "columns": 1,
+   "tables": 0,
+   "furniture_lines": 1,
+   "unreadable_chars": 0,
+   "flags": []
+  },
+  {
+   "page": 3,
+   "chars": 1462,
+   "blocks": 7,
+   "columns": 1,
+   "tables": 0,
+   "furniture_lines": 1,
+   "unreadable_chars": 0,
+   "flags": []
+  }
+ ],
+ "flagged_pages": [],
+ "flag_counts": {
+  "no_text": 0,
+  "unreadable_glyphs": 0,
+  "table_caption_only": 0,
+  "figure_labels": 0,
+  "order_warning": 0,
+  "three_columns": 0
+ },
+ "note": "flags are computed from the parsed text and the QA report; a clean page is not proof of correctness, it means no known failure mode fired",
+ "_example": "EXAMPLE OUTPUT - illustrative only."
+}

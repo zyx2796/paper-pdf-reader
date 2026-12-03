@@ -82,6 +82,35 @@ def bold_ratio(recs: list) -> float:
     return bold / total
 
 
+def _split_at_gaps(spans: list) -> list:
+    """Split one visual line where a horizontal gap says "another column".
+
+    Two-column pages whose columns share baselines arrive as a single line with
+    the left text followed by the right text.  Joined, the gutter disappears and
+    the page looks single-column, which silently destroys the reading order.
+    A gap wider than four average characters (and at least 12 pt) is treated as a
+    column boundary; ordinary word and sentence spacing is far below that.
+    """
+    if len(spans) <= 1:
+        return [spans]
+    widths = []
+    for s in spans:
+        n = max(1, len(s.get("text", "").strip()))
+        widths.append((s["bbox"][2] - s["bbox"][0]) / n)
+    char_w = median(widths, 5.0)
+    limit = max(12.0, char_w * 4.0)
+    groups, cur = [], [spans[0]]
+    for prev, nxt in zip(spans, spans[1:]):
+        gap = nxt["bbox"][0] - prev["bbox"][2]
+        if gap > limit:
+            groups.append(cur)
+            cur = [nxt]
+        else:
+            cur.append(nxt)
+    groups.append(cur)
+    return groups
+
+
 def page_lines(page, pno: int) -> tuple[list, list, list]:
     """Return (lines, image_blocks, drawing_clusters) for one page.
 
@@ -91,6 +120,42 @@ def page_lines(page, pno: int) -> tuple[list, list, list]:
     """
     raw = page.get_text("dict", sort=False)
     lines, images = [], []
+
+    def emit(group: list, line: dict, d) -> None:
+        """One layout line record from a run of horizontally adjacent spans."""
+        text = "".join(s.get("text", "") for s in group)
+        if not text.strip():
+            return
+        # dominant baseline = the origin shared by most characters
+        origins = []
+        for s in group:
+            oy = (s.get("origin") or (0, 0))[1]
+            origins.extend([oy] * max(1, len(s.get("text", "").strip())))
+        baseline = median(origins, float(group[0]["bbox"][3]))
+        recs = [_span_record(s, baseline) for s in group]
+        size = median([r["size"] for r in recs if r["text"].strip()], 10.0)
+        if len(group) == 1:
+            bbox = bbox_list(group[0]["bbox"])
+        else:
+            bbox = bbox_list([group[0]["bbox"][0], min(g["bbox"][1] for g in group),
+                              group[-1]["bbox"][2], max(g["bbox"][3] for g in group)])
+        lines.append({
+            "page": pno,
+            "text": text,
+            "bbox": bbox,
+            "size": round(size, 2),
+            "font": max(recs, key=lambda r: len(r["text"]))["font"] if recs else "",
+            "bold": bold_ratio(recs) > 0.6,
+            "bold_ratio": round(bold_ratio(recs), 2),
+            "italic": any(r["italic"] for r in recs if r["text"].strip()),
+            "mono": all(r["mono"] for r in recs if r["text"].strip()) if recs else False,
+            "flags": recs[0]["flags"] if recs else 0,
+            "dir": [round(float(v), 3) for v in d],
+            "rotated": abs(float(d[0])) < 0.9,
+            "spans": recs,
+            "block_no": line.get("number", -1),
+        })
+
     for block in raw.get("blocks", []):
         if block.get("type") == 1:
             images.append({"bbox": bbox_list(block["bbox"]), "width": block.get("width"),
@@ -106,35 +171,10 @@ def page_lines(page, pno: int) -> tuple[list, list, list]:
                 xs = [s["bbox"][0] for s in spans]
                 if xs != sorted(xs):
                     spans = sorted(spans, key=lambda s: (s["bbox"][0], s["bbox"][1]))
-            text = "".join(s.get("text", "") for s in spans)
-            if not text.strip():
+            if not spans:
                 continue
-            # dominant baseline = the origin shared by most characters
-            origins = []
-            for s in spans:
-                oy = (s.get("origin") or (0, 0))[1]
-                origins.extend([oy] * max(1, len(s.get("text", "").strip())))
-            baseline = median(origins, float(spans[0]["bbox"][3]))
-            recs = [_span_record(s, baseline) for s in spans]
-            size = median([r["size"] for r in recs if r["text"].strip()], 10.0)
-            bbox = bbox_list(line["bbox"])
-            lines.append({
-                "page": pno,
-                "text": text,
-                "bbox": bbox,
-                "size": round(size, 2),
-                "font": max(recs, key=lambda r: len(r["text"]))["font"] if recs else "",
-                "bold": bold_ratio(recs) > 0.6,
-                "bold_ratio": round(bold_ratio(recs), 2),
-                "italic": any(r["italic"] for r in recs if r["text"].strip()),
-                "mono": all(r["mono"] for r in recs if r["text"].strip()) if recs else False,
-                "flags": recs[0]["flags"] if recs else 0,
-                "dir": [round(float(v), 3) for v in d],
-                "rotated": abs(float(d[0])) < 0.9,
-                "spans": recs,
-                "block_no": block.get("number", -1),
-            })
-
+            for group in _split_at_gaps(spans):
+                emit(group, line, d)
     drawings = []
     try:
         for dr in page.get_drawings():

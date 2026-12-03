@@ -23,6 +23,12 @@ def _dedupe_lines(lines: list, page_h: float) -> list:
     return out
 
 
+def _same_region(a: list, b: list, tolerance: float = 6.0) -> bool:
+    """True when two boxes describe the same table region."""
+    return (abs(a[0] - b[0]) <= tolerance and abs(a[1] - b[1]) <= tolerance
+            and abs(a[2] - b[2]) <= tolerance and abs(a[3] - b[3]) <= tolerance)
+
+
 def parse_page(doc, pno: int, body_size: float, furniture: list) -> dict:
     page = doc[pno - 1]
     pw, ph = float(page.rect.width), float(page.rect.height)
@@ -66,8 +72,19 @@ def parse_page(doc, pno: int, body_size: float, furniture: list) -> dict:
         else:
             rejected.append({"page": pno, "bbox": t["bbox"], "reason": why,
                              "grid": [t["n_rows"], t["n_cols"]], "method": t["method"]})
+    # one region can come back from two strategies with different grids; keeping
+    # both gives the page two table blocks with the same identity
+    deduped = []
+    for t in page_tables:
+        if any(_same_region(t["bbox"], d["bbox"]) for d in deduped):
+            continue
+        deduped.append(t)
+    page_tables[:] = deduped
+
     for i, t in enumerate(page_tables):
-        t.setdefault("id", f"tbl-{pno}-{i + 1}")
+        # the finder's own id is a hash of the region and collides for two tables
+        # of the same shape on one page, so the page-local counter wins
+        t["id"] = f"tbl-{pno}-{i + 1}"
         t.setdefault("text_chars", sum(len(c) for r in t["grid"] for c in r))
         cells = [c for r in t["grid"] for c in r]
         t.setdefault("empty_cell_ratio",

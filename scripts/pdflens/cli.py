@@ -15,10 +15,10 @@ import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from pdflens import contract, extract, pipeline, quality, query, render  # type: ignore
+    from pdflens import contract, extract, pipeline, quality, quality_pages, query, render  # type: ignore
     from pdflens.util import ensure_dir, now_iso, write_json  # type: ignore
 else:  # pragma: no cover
-    from . import contract, extract, pipeline, quality, query, render
+    from . import contract, extract, pipeline, quality, quality_pages, query, render
     from .util import ensure_dir, now_iso, write_json
 
 
@@ -43,6 +43,58 @@ def cmd_info(args) -> int:
     print(json.dumps(out, ensure_ascii=False, indent=1))
     doc.close()
     return 0
+
+
+def cmd_validate(args) -> int:
+    """Check a finished run against the case contract, the way a reviewer would.
+
+    The point is to fail loudly before a human sees it: a result.json that is
+    missing a contract field, points at an artifact that does not exist, or still
+    carries a TODO is not a finished run, whatever its own status says.
+    """
+    out = os.path.abspath(args.dir)
+    path = os.path.join(out, "result.json")
+    problems = []
+    if not os.path.exists(path):
+        print(json.dumps({"valid": False, "problems": [f"no result.json in {out}"]}, ensure_ascii=False))
+        return 2
+    with open(path, encoding="utf-8") as fh:
+        result = json.load(fh)
+
+    if not result.get("case_id"):
+        problems.append("result.json has no case_id")
+    if result.get("status") not in ("success", "partial", "failed"):
+        problems.append(f"status {result.get('status')!r} is not success/partial/failed")
+
+    case = contract.load_case(args.case)
+    fields = contract.contract_fields(case)
+    entry = result.get("contract") or {}
+    unanswered = [f for f in fields
+                  if not isinstance(entry.get(f), dict)
+                  or entry[f].get("status") not in ("provided", "answered")]
+    for f in unanswered:
+        problems.append(f"contract field {f!r} not provided")
+
+    for name, rel in (result.get("artifacts") or {}).items():
+        if not rel:
+            problems.append(f"artifact {name!r} has no path")
+        elif not os.path.exists(os.path.join(out, rel)):
+            problems.append(f"artifact {name!r} missing on disk: {rel}")
+
+    blob = json.dumps(result, ensure_ascii=False)
+    for marker in ("TODO", "TBD", "FIXME"):
+        if marker in blob:
+            problems.append(f"placeholder {marker} left in result.json")
+            break
+
+    print(json.dumps({
+        "valid": not problems,
+        "problems": problems,
+        "status": result.get("status"),
+        "contract_fields": len(fields),
+        "unanswered": unanswered,
+    }, ensure_ascii=False, indent=1))
+    return 0 if not problems else 1
 
 
 def cmd_parse(args) -> int:
@@ -74,6 +126,18 @@ def cmd_parse(args) -> int:
     report = quality.build_report(model, page_lines, warnings)
     paths = render.write_all(model, report, out_dir, title=args.title)
     render.render_pages_txt(model, model["_page_lines"], out_dir)
+
+    # page-level triage: which pages should a human look at, and why
+    q = quality_pages.build_quality(model, report, model["_page_lines"])
+    if not args.no_render_flagged:
+        try:
+            doc, _notes = extract.open_doc(args.pdf)
+            quality_pages.render_flagged(doc, q, out_dir)
+            doc.close()
+        except Exception as exc:  # pragma: no cover
+            q["render_error"] = str(exc)
+            write_json(os.path.join(out_dir, "quality.json"), q)
+    paths["quality"] = quality_pages.write_quality(q, out_dir)
 
     case = contract.load_case(args.case)
     case_id = args.case_id or (case.get("case_id") or case.get("id") or
@@ -120,7 +184,7 @@ def cmd_find(args) -> int:
 
 
 def cmd_verify(args) -> int:
-    out = query.verify(args.index, args.quote, args.min_score)
+    out = query.verify(args.index, args.quote, args.min_score, args.page)
     print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0 if out.get("found") else 1
 
@@ -239,6 +303,8 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--max-pages", type=int, default=0, help="0 = all pages")
     pp.add_argument("--ocr-lang", default="eng")
     pp.add_argument("--figure-dpi", type=int, default=170)
+    pp.add_argument("--no-render-flagged", action="store_true",
+                    help="skip rendering PNGs of the flagged pages")
     pp.set_defaults(func=cmd_parse)
 
     pf = sub.add_parser("find", help="search parsed blocks, returns page + bbox")
@@ -252,6 +318,8 @@ def build_parser() -> argparse.ArgumentParser:
     pv.add_argument("index")
     pv.add_argument("--quote", required=True)
     pv.add_argument("--min-score", type=float, default=0.80)
+    pv.add_argument("--page", type=int, default=None,
+                    help="the page the answer cites; a wrong page becomes page_mismatch")
     pv.set_defaults(func=cmd_verify)
 
     pfz = sub.add_parser("finalize", help="merge answers into result.json and re-check status")
@@ -259,6 +327,11 @@ def build_parser() -> argparse.ArgumentParser:
     pfz.add_argument("--answer", action="append", metavar="FIELD=VALUE")
     pfz.add_argument("--evidence", action="append", metavar="FIELD=CITE")
     pfz.set_defaults(func=cmd_finalize)
+
+    pval = sub.add_parser("validate", help="check result.json against the case contract")
+    pval.add_argument("dir")
+    pval.add_argument("--case", default=None)
+    pval.set_defaults(func=cmd_validate)
 
     ps = sub.add_parser("selfcheck", help="summarise the self-check report")
     ps.add_argument("index")

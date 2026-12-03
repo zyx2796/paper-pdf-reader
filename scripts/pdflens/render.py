@@ -34,6 +34,10 @@ def render_document_md(model: dict, report: dict, title: str | None = None) -> s
     out.append("")
     out.append(f"# {title or meta.get('title') or os.path.basename(model['pdf_path'])}")
     out.append("")
+    banners = [b for b in model["blocks"] if b.get("role") == "banner"]
+    for b in banners[:2]:
+        out.append(f"> **Banner (as printed above the title)** `[{b['id']}]` {_md_escape(b['text'].strip())}")
+        out.append("")
     if meta.get("authors"):
         out.append("**Authors (as printed):** " + "; ".join(_md_escape(a) for a in meta["authors"][:4]))
         out.append("")
@@ -44,7 +48,8 @@ def render_document_md(model: dict, report: dict, title: str | None = None) -> s
         out.append("**Contact:** " + ", ".join(meta["emails"][:6]))
         out.append("")
     if meta.get("abstract"):
-        out.append("> **Abstract** `[p%d]`" % meta["abstract"]["page"])
+        abs_id = meta["abstract"].get("block") or f"p{meta['abstract']['page']}"
+        out.append("> **Abstract** `[%s]`" % abs_id)
         out.append(">")
         for line in _wrap(meta["abstract"]["text"], 96):
             out.append("> " + line)
@@ -109,7 +114,7 @@ def render_document_md(model: dict, report: dict, title: str | None = None) -> s
         if role == "heading":
             level = min(6, max(2, int(b.get("level") or 1) + 1))
             num = (b.get("number") + " ") if b.get("number") else ""
-            out.append(f"{'#' * level} {num}{_md_escape(b['text'].strip())}")
+            out.append(f"{'#' * level} {num}{_md_escape(b['text'].strip())} `[{b['id']}]`")
             out.append("")
             out.append(f"{_anchor(b['id'])}")
             out.append("")
@@ -124,7 +129,7 @@ def render_document_md(model: dict, report: dict, title: str | None = None) -> s
                 out.append(f"<!-- table {b.get('table_id')} {b['n_rows']}x{b['n_cols']} p{b['page']} bbox={b['bbox']} -->")
             out.append(t["markdown"] if t else b.get("text", ""))
             out.append("")
-            out.append(f"`table id: {b.get('table_id')}` · page {b['page']} · bbox {b['bbox']}")
+            out.append(f"`[{b['id']}]` · table {b.get('table_id')} · page {b['page']} · bbox {b['bbox']}")
             out.append("")
         elif role == "figure":
             f = fig_map.get(b.get("figure_id"))
@@ -140,7 +145,7 @@ def render_document_md(model: dict, report: dict, title: str | None = None) -> s
             if cap:
                 out.append(f"**{cap.strip()}** `[p{b['page']}]`")
             out.append("")
-            out.append(f"`figure id: {b.get('figure_id')}` · page {b['page']} · bbox {b['bbox']}")
+            out.append(f"`[{b['id']}]` · figure {b.get('figure_id')} · page {b['page']} · bbox {b['bbox']}")
             out.append("")
         elif role == "formula":
             num = b.get("formula_number")
@@ -155,18 +160,18 @@ def render_document_md(model: dict, report: dict, title: str | None = None) -> s
             out.append("```")
             tail = f" · eq. ({num})" if num else ""
             conf = f" · confidence {eq['confidence']}" if eq and eq.get("confidence") else ""
-            out.append(f"`page {b['page']} · bbox {b['bbox']}{tail}{conf}`")
+            out.append(f"`[{b['id']}] · page {b['page']} · bbox {b['bbox']}{tail}{conf}`")
             out.append("")
         elif role == "footnote":
-            out.append(f"> {_md_escape(b['text'])} `[p{b['page']} bbox {b['bbox']}]`")
+            out.append(f"> {_md_escape(b['text'])} `[{b['id']} p{b['page']}]`")
             out.append("")
         elif role in ("formula_part", "furniture", "merged_into_title", "figure_label"):
             # figure-internal labels live in blocks.jsonl; the reading view stays prose
             continue
         elif role == "reference":
-            out.append(f"- {_md_escape(b['text'])} `[p{b['page']}]`")
+            out.append(f"- {_md_escape(b['text'])} `[{b['id']}]`")
         else:
-            marker = f"`[{b['page']}]` "
+            marker = f"`[{b['id']}]` "
             out.append(_anchor(b["id"]))
             out.append(marker + _md_escape(b["text"]))
             out.append("")

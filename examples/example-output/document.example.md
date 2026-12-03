@@ -1,22 +1,28 @@
-<!-- EXAMPLE OUTPUT - illustrative only, not an official case result. -->
+<!-- EXAMPLE OUTPUT - produced by running this skill on a public arXiv paper -->
+<!-- (Attention Is All You Need, pages 1-3). Illustrative only: not an official -->
+<!-- case result and not a pre-made answer. -->
 
 ---
 source: attention.pdf
 sha256: bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697
-pages: 15
+pages: 3
 engine: pdflens 1.0 (PyMuPDF text layer, layout reconstruction)
-generated: 2026-12-03T01:23:51+08:00
+generated: 2026-12-03T15:55:18+08:00
 ---
 
 # Attention Is All You Need
 
+> **Banner (as printed above the title)** `[p1-b01]` Provided proper attribution is provided, Google hereby grants permission to reproduce the tables and figures in this paper solely for use in journalistic or
+
+> **Banner (as printed above the title)** `[p1-b03]` scholarly works.
+
 **Authors (as printed):** Ashish Vaswani; Noam Shazeer; Niki Parmar; Jakob Uszkoreit
 
-**Affiliations:** Google Brain Google Brain Google Research Google Research; Google Research University of Toronto Google Brain; Google Brain Google Brain Google Research Google Research avaswani@google.com; noam@google.com nikip@google.com usz@google.com
+**Affiliations:** Google Brain Google Research; Google Research University of Toronto Google Brain; Google Brain Google Research; 
 
 **Contact:** avaswani@google.com, noam@google.com, nikip@google.com, usz@google.com, llion@google.com, aidan@cs.toronto.edu
 
-> **Abstract** `[p1]`
+> **Abstract** `[p1-b14]`
 >
 > The dominant sequence transduction models are based on complex recurrent or convolutional neural
 > networks that include an encoder and a decoder. The best performing models also connect the
@@ -34,10 +40,10 @@ generated: 2026-12-03T01:23:51+08:00
 
 ## Structure recovered
 
-- pages parsed: **15**
-- headings: **11** (numbered: 8, levels: [1, 2])
-- tables: **4** · figures: **6** · display formulas: **6** (numbered 2)
-- references: **40** · captions linked to floats: **7**
+- pages parsed: **3**
+- headings: **5** (numbered: 4, levels: [1, 2])
+- tables: **0** · figures: **1** · display formulas: **0** (numbered 0)
+- references: **0** · captions linked to floats: **1**
 - reading-order warnings: **0** · unreadable glyphs: **0**
 
 ### Table of contents (reconstructed)
@@ -47,40 +53,18 @@ generated: 2026-12-03T01:23:51+08:00
 - 2 Background `[p2]`
 - 3 Model Architecture `[p2]`
   - 3.1 Encoder and Decoder Stacks `[p3]`
-- 4 Why Self-Attention `[p6]`
-- 5 Training `[p7]`
-- 6 Results `[p8]`
-- 7 Conclusion `[p10]`
-- References `[p10]`
-- Input-Input Layer5 `[p13]`
 
 
 <!-- page 1 -->
 
 <a id="p1-b01"></a>
-`[1]` Provided proper attribution is provided, Google hereby grants permission to reproduce the tables and figures in this paper solely for use in journalistic or
+`[p1-b01]` Provided proper attribution is provided, Google hereby grants permission to reproduce the tables and figures in this paper solely for use in journalistic or
 
 <a id="p1-b03"></a>
-`[1]` scholarly works.
+`[p1-b03]` scholarly works.
 
 <a id="p1-b04"></a>
-`[1]` Attention Is All You Need
+`[p1-b04]` Attention Is All You Need
 
-<a id="p1-b05"></a>
-`[1]` Ashish Vaswani∗ Noam Shazeer∗ Niki Parmar∗ Jakob Uszkoreit∗
 
-<a id="p1-b06"></a>
-
-... (truncated) ...
-
-## Table excerpt (from tables/table-01.md)
-
-<!-- tbl-6-1 page 6 bbox [118.6, 113.2, 493.4, 186.9] grid 6x5 -->
-
-| Layer Type | Complexity per Layer | Sequential | Maximum Path Length |  |
-| --- | --- | --- | --- | --- |
-|  |  | Operations |  |  |
-| Self-Attention | O(n2 d) · | O(1) | O(1) |  |
-| Recurrent | d2) O(n · | O(n) | O(n) |  |
-| Convolutional | d2) O(k n · · | O(1) | O(logk(n)) |  |
-| Self-Attention (restricted) | O(r n d) · · | O(1) | O(n/r) |  |
+... (truncated; document.md continues for all 15 pages) ...

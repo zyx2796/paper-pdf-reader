@@ -1,196 +1,155 @@
 ---
 name: paper-pdf-reader
-description: >
-  Grounded scientific-PDF reading for agents: turn a paper into structured text,
-  sections, tables, formulas and figure crops in which every paragraph carries its
-  page number and bounding box, then answer questions and quote evidence from it.
-  Use when a task supplies a PDF (paper, preprint, scan) and asks for 文献解析/精读/
-  全文提取/章节结构/表格提取/公式对照/双栏顺序/扫描件识别/回答问题并给出依据/引用核对,
-  or when you must cite a page of a PDF. Also use before summarising or comparing
-  papers, so the summary is built on page-anchored text instead of a guess.
+description: Layout-aware scientific PDF reader. Use whenever a task needs an academic PDF parsed or read with evidence — multi-column reading order, booktabs/merged tables, section hierarchy, formulas and super/subscripts, footnotes, references, scanned pages — or an answer that must be traceable to a page and a bbox. Deterministic, no model calls for parsing.
 ---
 
-# paper-pdf-reader
+# 文献文档解析（layout-aware, evidence-anchored）
 
-Reading a PDF with an agent fails in four predictable ways: lines from two columns
-get interleaved, running headers leak into the body, tables collapse into
-whitespace, and every claim loses its page number. This skill fixes those four
-things and refuses to pretend about the rest.
+Reads a scientific PDF into structured text where **every paragraph can be pointed
+back at a page and a box**, and where the parts it could not read are named instead
+of filled in.
 
-Its contract with you is short:
+Four properties, each with the mechanism that produces it:
 
-* **text is verbatim** — characters are never rewritten or "corrected";
-* **order is geometric** — columns are detected, full-width elements cut bands;
-* **structure is explicit** — headings carry levels, tables carry grids, formulas
-  carry numbers;
-* **every block points home** — page (1-based) + bbox in PDF points + reading order.
+| property | mechanism |
+|---|---|
+| **提得全** completeness | span-level extraction; headers/footers re-tagged by cross-page repetition (not deleted); character accounting against the file with figure-internal text subtracted and reported separately |
+| **排得对** reading order | x-occupancy gutter detection with a band fallback for short pages; a column gap inside one line is split before columns are decided; full-width elements cut into bands; `(band, column, baseline, x)` ordering |
+| **拆得清** structure | section levels from numbering + size + TOC; three table strategies (ruled → whitespace → booktabs rules+whitespace) with explicit rejection reasons; formulas as regions with superscript recovery and a crop |
+| **核得回** traceability | `pN-bM` anchor on every block; `verify --page N` returns `page_mismatch` when the words are real but the page is wrong |
 
-## When to use
+## Paths
 
-* the input is a PDF and the task needs its content: full text, a section, a table,
-  a formula, a figure, a reference list;
-* the task asks a question whose answer must be justified from the document;
-* the task asks you to check whether a quote/citation really appears in the paper;
-* the PDF is a scan or has a broken text layer and OCR has to be handled explicitly.
+```
+skill     ${SKILL_DIR:-/skills/weekly-skill}
+input     /input/case.json  /input/task.md  /input/*.pdf
+work      /app/work
+output    /app/output        (result.json is the answer; everything else is evidence)
+```
 
-Do **not** use it for EPUB/HTML/DOCX, and do not use it to re-typeset a paper.
+## Budget
 
-## Quick start
+64 requests / 900 s. Parsing is local and costs **0 requests** — 15 pages in 2–4 s.
+Spend the budget on reading the text, not on converting it.
+
+## The six steps
+
+### 1. Triage and a skeleton first (≤3 requests)
 
 ```bash
-# 0. one-time dependency (the only hard one)
-python3 -m pip install -r requirements.txt          # pymupdf; use `python` on Windows
-
-# 1. triage: is there a text layer? is it a scan? how many columns?
-python3 scripts/pdfread.py info INPUT.pdf
-
-# 2. parse -> artifacts (add --case when the case ships a contract)
-python3 scripts/pdfread.py parse INPUT.pdf -o out --case /input/case.json
-
-# 3. grounded lookup while you write the answer
-python3 scripts/pdfread.py find   out --query "learning rate warmup"
-python3 scripts/pdfread.py verify out --quote "exactly the words you intend to cite"
-
-# 4. self-check before you claim success
-python3 scripts/pdfread.py selfcheck out
+python3 "$SKILL_DIR/scripts/pdfread.py" info /input/paper.pdf
+python3 "$SKILL_DIR/scripts/pdfread.py" parse /input/paper.pdf -o /app/output \
+        --case /input/case.json
 ```
 
-`parse` prints a one-screen JSON summary (status, counts, ratios). Read
-`out/qa/qa_report.json` before you trust the numbers in your answer.
+`parse` writes a complete `result.json` immediately — if the run is cut short, the
+deliverable still exists with `status: partial` rather than nothing.
 
-## Inside an execution container
+Read the printed summary: `status`, `pages`, `blocks`, `tables`, `chars_ratio`,
+`order_warnings`. Exit code `2` means the file could not be opened; `result.json`
+then says `failed` with `error.stage: open`.
 
-The platform hands you `/input/case.json` and `/input/task.md`, the material at
-`/input/<file>.pdf`, and expects real output under `/app/output`. Then:
+### 2. Look at the pages that need looking at (≤2 requests)
 
 ```bash
-python3 scripts/pdfread.py parse /input/<file>.pdf -o /app/output --case /input/case.json
-# ... answer the contract fields, then:
-python3 scripts/pdfread.py finalize /app/output --answer FIELD="..." --evidence FIELD="[pN bbox ...]"
-python3 scripts/pdfread.py selfcheck /app/output
+python3 -c "import json;q=json.load(open('/app/output/quality.json'));\
+print(q['flagged_pages'], q['flag_counts'])"
 ```
 
-`/app/output` then holds `result.json` (with `case_id` and every declared contract
-field), `document.md`, `blocks.jsonl`, `evidence.jsonl`, the structured extras and
-`qa/`. Keep scratch work in `/app/work`; nothing in this skill writes outside the
-output directory except the optional OCR PNGs, which go to `<out>/ocr/`.
+`flags/page_N.png` exists for exactly those pages. `no_text` means a scan without a
+text layer: set `PDFLENS_OCR_CMD` (see `references/failure_modes.md`) or say in the
+answer that the page could not be read.
 
-If `import pymupdf` fails: `python3 -m pip install "pymupdf>=1.23,<2"`. If it still
-fails, do not fake the parse — write `result.json` with
-`{"status": "failed", "error": {"stage": "dependency", "reason": "..."}}`, keep the
-rendered/raw material you do have, and say so in the reply.
+### 3. Read by section, not by document (≤12 requests)
 
-## Workflow A — parse a document
-
-1. `info` first. If `totals.scanned_like > 0`, expect OCR pages and read
-   `out/metadata.json → scanned_pages`.
-2. `parse`. Defaults are safe: all pages, 170 dpi figure crops, no OCR backend.
-3. Read, in this order:
-   * `out/result.json` — status, counts, contract fields, uncertainty;
-   * `out/document.md` — the reading view, `[pN]` before every paragraph;
-   * `out/qa/qa_report.json` — the self-check, per check;
-   * `out/tables.json`, `out/formulas.json`, `out/figures.json` — structured extras.
-4. If a check fails, fix the *reading*, not the report: see "When it goes wrong".
-
-Large files: `--max-pages N` keeps a run inside a time budget. It is recorded as
-`page_cap_applied` in the result, never hidden.
-
-## Workflow B — answer a question and give the evidence
-
-This is the part that matters for reading tasks. Never answer from memory of the
-document; answer from a located block.
-
-1. `find --query "<the terms of the question>"` → matches with `page`, `bbox`,
-   `snippet`, `cite`.
-2. Read the snippet in context in `document.md` (anchors are the block ids).
-3. Re-quote the exact words you intend to use: `verify --quote "<words>"`.
-   * `verbatim` → safe to quote, cite `[pN bbox …]`.
-   * `near_match` → **do not** present it as a quotation; either fix the wording
-     or state it as a paraphrase.
-   * `not_found` → the paper does not say it, or says it on a page whose text
-     could not be read. Say which one.
-4. Write the answer as: `答案 → 依据（页码 + 原文）→ 边界（未报告／不确定）`.
-5. Fill the case contract (below) and run `finalize`.
-
-Answer shape that survives review:
-
-```
-Q: What learning-rate schedule was used?
-A: Inverse-square-root decay after a linear warmup (Vaswani et al. style).
-Evidence: p7 "increasing the learning rate linearly for the first warmup_steps
-training steps, and decreasing it thereafter proportionally to the inverse square
-root of the step number" [p7 bbox 107.7,641.3,505.2,675.1]
-Boundary: the warmup length itself is not reported in this section.
+```bash
+python3 "$SKILL_DIR/scripts/pdfread.py" find /app/output --query "mask ratio 15%" --top-k 5
+python3 "$SKILL_DIR/scripts/pdfread.py" find /app/output --query "Table 3 ablation" --role table
 ```
 
-## Output contract
+The reading view is `/app/output/document.md`; each paragraph starts with its
+anchor, e.g. `` `[p3-b07]` ``. Do not paste the whole file into the context — search,
+then read the section you need.
 
-`/input/case.json` may declare `output_contract` (also accepted:
-`outputContract`, `outputs`, `required_fields`, `answer_schema`). `parse` emits one
-entry per declared field in `result.json → contract`:
+### 4. Answer with evidence (≤15 requests)
+
+Write `/app/work/answers.json`:
 
 ```json
-"contract": {
-  "title":      {"status": "provided", "source": "metadata.json", "value": "..."},
-  "key_result": {"status": "requires_reading", "value": null,
-                 "why": "...", "cite_with": ["document.md page markers", "blocks.jsonl"]}
-}
+{"mask_ratio": {"value": "15% of WordPiece tokens",
+                "evidence": [{"page": 4, "block": "p4-b10", "quote": "mask 15% of all WordPiece tokens"}]}}
 ```
 
-* `provided` — the parser derived it mechanically (title, authors, sections,
-  tables, formulas, references, counts, QA).
-* `requires_reading` — a free-text question. **You** answer it from
-  `document.md`, then record it:
+`quote` must be copied from the page text, digits and units included. Anything the
+paper does not report goes in `not_reported`; a contradiction inside the paper goes
+in `conflicts`.
+
+### 5. Verify before you quote (≤10 requests)
 
 ```bash
-python scripts/pdfread.py finalize out --answer key_result="The answer text" \
-    --evidence key_result="[p6 bbox 108,120,505,180]"
+python3 "$SKILL_DIR/scripts/pdfread.py" verify /app/output \
+        --quote "mask 15% of all WordPiece tokens" --page 4
 ```
 
-`finalize` refuses to call a run successful while a contract field is still
-`requires_reading`, and it re-checks the QA report. Whatever it says, copy that
-status into your reply: a partial parse reported honestly scores; a fabricated
-"complete" does not.
+`verbatim` → cite it. `near_match` → the words differ; fix the quote.
+`page_mismatch` → the quote is real but on another page; `suggested_block` says
+where. `not_found` → do not cite it; the claim is not in the text.
 
-## Fidelity rules (do not break these)
+### 6. Close the run (≤4 requests)
 
-1. Never paraphrase inside a quoted field. Quotes come from `verify verbatim`.
-2. Never normalise characters in `blocks.jsonl` / `raw/` — the original bytes win
-   over prettiness. `document.md` is a *view*, the JSONL is the record.
-3. `[pN]` markers are page numbers of the original file, not of the print.
-4. A figure crop is evidence for a picture, not for numbers inside it: if the task
-   needs a value that is only printed inside a figure, say it was read from an
-   image and give the crop path.
-5. If `qa_report.status` is `partial`, the answer must say which check failed.
+```bash
+python3 "$SKILL_DIR/scripts/pdfread.py" finalize /app/output \
+  --answer mask_ratio="15% of WordPiece tokens" \
+  --evidence mask_ratio="[p4-b10]"
 
-## When it goes wrong
-
-| Symptom | Meaning | Action |
-|---|---|---|
-| `order_warnings > 0` | a block crosses a gutter | open `blocks.jsonl`, check that block's `page`/`bbox` against `raw/pages/pNNN.txt`; cite only blocks that read cleanly |
-| `text_completeness` warn/fail | characters present in the PDF are missing from the output | read `qa_report.accounting.worst_pages`; for those pages use `raw/pages/pNNN.txt` (line-level truth) |
-| `unreadable_glyphs > 0` | font has no Unicode map | never guess the character; mark the span as unreadable with its page/bbox |
-| `scanned_pages` non-empty and OCR unavailable | no text layer and no backend | report `ocr: unavailable`, keep the rendered page image as the evidence, and say the text could not be read |
-| `status = failed` | the file could not be opened (corrupt / password) | report the reason; do not invent content |
-| table cells look merged | narrow columns with no whitespace gap | prefer `tables/<n>.html` (has rowspan/colspan) and say the grid is approximate |
-
-Encrypted PDFs with an empty user password are opened automatically; a real
-password is not something this skill can supply.
-
-## Layout
-
-```
-SKILL.md                  this file
-README.md                 method, limits, measured behaviour, reuse notes
-docs/METHOD.md            algorithm: columns, bands, paragraphs, tables, formulas
-docs/LIMITS.md            failure modes and what is deliberately not attempted
-docs/VALIDATION.md        the runs behind the numbers in README
-scripts/pdfread.py        CLI entry point (info/parse/find/verify/finalize/selfcheck)
-scripts/selftest.py       re-runs the sample documents, prints one table
-scripts/pdflens/          layout, order, structure, tables, formulas, figures, OCR, QA
-examples/                 one runnable example + sample output (marked as example)
-requirements.txt          pymupdf (only hard dependency)
+python3 "$SKILL_DIR/scripts/pdfread.py" validate /app/output --case /input/case.json
 ```
 
-No sample PDFs are bundled: the fixed cases come from the evaluation platform, and
-`samples/` is only read by `selftest.py` when you put PDFs there yourself.
+`validate` exits `1` while a contract field is still `requires_reading`, an artifact
+path does not exist, or a `TODO` is left. A run that fails `validate` is not done,
+whatever its own status says.
+
+## Rules that are not negotiable
+
+1. **Never invent page numbers, numbers, table cells or formula content.** If the
+   text is not in `blocks.jsonl`, it is not in the paper as far as the answer goes.
+2. **`not_reported` is a valid answer.** An empty field beats a guessed one.
+3. **A warning is part of the answer.** If `quality.json` flags the page you are
+   quoting, say so next to the quote.
+4. **One block, one claim.** Two claims from one paragraph need one anchor each, or
+   the second one is unverified.
+5. **Do not re-typeset.** The output is evidence plus a reading view, not a
+   reproduction of the layout.
+
+## Commands
+
+```
+info     paper.pdf                     triage: text layer, scan, columns, pages
+parse    paper.pdf -o out [--case c] [--pages 1-5,8] [--max-pages N]
+find     out --query "…" [--top-k 8] [--role body|table|heading|caption]
+verify   out --quote "…" [--page N]     quoted evidence, page-exact
+finalize out --answer f=v --evidence f="[pN-bM]"
+validate out --case case.json          contract + artifacts + placeholders
+selfcheck out                          the nine QA checks, condensed
+```
+
+`scripts/benchmark_compare.py` → A/B against the raw text layer.
+`scripts/selftest.py` → 14 checks on self-built fixtures (3 adversarial), 18 with papers.
+
+## Files
+
+```
+SKILL.md                    this file
+README.md                   what it does, measured behaviour, how to reuse it
+references/method.md        the algorithm, step by step, with the failure each step prevents
+references/failure_modes.md 14 failure modes: signal, cause, action
+references/benchmark_results.md  A/B numbers and how to reproduce them
+references/result_schema.md result.json / blocks.jsonl / quality.json contract
+scripts/pdfread.py          CLI
+scripts/benchmark_compare.py A/B harness (skill vs get_text)
+scripts/selftest.py         regression + adversarial suite
+scripts/pdflens/            extract, layout, structure, tables, formulas, figures, quality, ocr
+bench/bench.md, bench.json  the recorded run of the A/B harness
+examples/                   one runnable case + a sample output
+requirements.txt            pymupdf (the only hard dependency)
+```

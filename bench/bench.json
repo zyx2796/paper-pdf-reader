@@ -1,0 +1,218 @@
+{
+ "kind": "local A/B benchmark, deterministic, no model call",
+ "claim": "real PDFs: yield, not accuracy (no ground truth exists for an arbitrary paper). oracle fixture: accuracy, because the printed sentence order is known.",
+ "repeats": 3,
+ "papers": [
+  {
+   "pdf": "attention.pdf",
+   "pages": 15,
+   "running_head": null,
+   "baseline": {
+    "units": 1053,
+    "chars": 31566,
+    "short_unit_share": 0.6486,
+    "median_unit": 11,
+    "p90_unit": 98,
+    "hyphen_breaks": 15,
+    "running_head_leak": 0,
+    "anchors": {
+     "share": 0.0,
+     "note": "the text layer carries no block identity"
+    },
+    "seconds_median": null
+   },
+   "skill": {
+    "units": 138,
+    "chars": 28572,
+    "short_unit_share": 0.1377,
+    "median_unit": 107.0,
+    "p90_unit": 628,
+    "hyphen_breaks": 1,
+    "running_head_leak": 0,
+    "anchors": {
+     "prose_blocks": 123,
+     "with_page_and_bbox": 123,
+     "share": 1.0
+    },
+    "structure": {
+     "tables": 4,
+     "headings": 11,
+     "references": 40,
+     "formulas": 6,
+     "figures": 6,
+     "order_warnings": 0,
+     "status": "success"
+    },
+    "seconds_median": 3.87,
+    "seconds_runs": [
+     3.87,
+     3.94,
+     3.81
+    ]
+   },
+   "delta": {
+    "chars_kept": 0.9052,
+    "short_unit_share": 0.5109,
+    "median_unit_x": 9.73,
+    "hyphen_breaks_removed": 14,
+    "running_head_leak_removed": 0,
+    "anchors": 1.0
+   }
+  },
+  {
+   "pdf": "bert.pdf",
+   "pages": 16,
+   "running_head": null,
+   "baseline": {
+    "units": 2069,
+    "chars": 50463,
+    "short_unit_share": 0.4867,
+    "median_unit": 41,
+    "p90_unit": 50,
+    "hyphen_breaks": 323,
+    "running_head_leak": 0,
+    "anchors": {
+     "share": 0.0,
+     "note": "the text layer carries no block identity"
+    },
+    "seconds_median": null
+   },
+   "skill": {
+    "units": 343,
+    "chars": 48619,
+    "short_unit_share": 0.2332,
+    "median_unit": 87,
+    "p90_unit": 468,
+    "hyphen_breaks": 8,
+    "running_head_leak": 0,
+    "anchors": {
+     "prose_blocks": 319,
+     "with_page_and_bbox": 319,
+     "share": 1.0
+    },
+    "structure": {
+     "tables": 5,
+     "headings": 14,
+     "references": 77,
+     "formulas": 1,
+     "figures": 5,
+     "order_warnings": 1,
+     "status": "success"
+    },
+    "seconds_median": 6.32,
+    "seconds_runs": [
+     6.11,
+     6.32,
+     6.36
+    ]
+   },
+   "delta": {
+    "chars_kept": 0.9635,
+    "short_unit_share": 0.2535,
+    "median_unit_x": 2.12,
+    "hyphen_breaks_removed": 315,
+    "running_head_leak_removed": 0,
+    "anchors": 1.0
+   }
+  },
+  {
+   "pdf": "resnet.pdf",
+   "pages": 12,
+   "running_head": null,
+   "baseline": {
+    "units": 1742,
+    "chars": 45631,
+    "short_unit_share": 0.5138,
+    "median_unit": 34.5,
+    "p90_unit": 61,
+    "hyphen_breaks": 156,
+    "running_head_leak": 0,
+    "anchors": {
+     "share": 0.0,
+     "note": "the text layer carries no block identity"
+    },
+    "seconds_median": null
+   },
+   "skill": {
+    "units": 229,
+    "chars": 41577,
+    "short_unit_share": 0.1659,
+    "median_unit": 114,
+    "p90_unit": 620,
+    "hyphen_breaks": 6,
+    "running_head_leak": 0,
+    "anchors": {
+     "prose_blocks": 215,
+     "with_page_and_bbox": 215,
+     "share": 1.0
+    },
+    "structure": {
+     "tables": 13,
+     "headings": 15,
+     "references": 50,
+     "formulas": 0,
+     "figures": 7,
+     "order_warnings": 1,
+     "status": "partial"
+    },
+    "seconds_median": 4.96,
+    "seconds_runs": [
+     4.96,
+     4.84,
+     4.99
+    ]
+   },
+   "delta": {
+    "chars_kept": 0.9112,
+    "short_unit_share": 0.3479,
+    "median_unit_x": 3.3,
+    "hyphen_breaks_removed": 150,
+    "running_head_leak_removed": 0,
+    "anchors": 1.0
+   }
+  }
+ ],
+ "oracle": [
+  {
+   "case": "oracle_two_column",
+   "sentences": 12,
+   "columns_detected_by_skill": 2,
+   "baseline": {
+    "order_accuracy": 0.5833,
+    "integrity": 1.0,
+    "found": 12
+   },
+   "skill": {
+    "order_accuracy": 1.0,
+    "integrity": 1.0,
+    "found": 12
+   },
+   "baseline_sample": [
+    "Oracle Fixture: Two Column Sentence Order",
+    "Alpha01 the encoder maps the input to a hidden state.",
+    "Alpha07 results improve with a larger hidden size.",
+    "Alpha02 each layer contains six identical sub layers.",
+    "Alpha08 we report bleu scores on two test sets.",
+    "Alpha03 we apply dropout to every sub layer output.",
+    "Alpha09 attention weights are averaged over heads.",
+    "Alpha04 the decoder attends to the encoder output.",
+    "Alpha10 the architecture has no recurrence at all.",
+    "Alpha05 training uses the adam optimiser with warmup.",
+    "Alpha11 positional encoding adds order information.",
+    "Alpha06 the model is trained on eight gpus for days.",
+    "Alpha12 beam search keeps the best five candidates."
+   ],
+   "skill_sample": [
+    "Oracle Fixture: Two Column Sentence Order",
+    "Alpha01 the encoder maps the input to a hidden state. Alpha02 each layer contains six identical sub layers. Alpha03 we apply dropout to every sub layer output. Alpha04 the decoder attends to the encoder output. Alpha05 training uses the adam optimiser with warmup. Alpha06 the model is trained on eight gpus for days.",
+    "Alpha07 results improve with a larger hidden size.",
+    "Alpha08 we report bleu scores on two test sets. Alpha09 attention weights are averaged over heads.",
+    "Alpha10 the architecture has no recurrence at all.",
+    "Alpha11 positional encoding adds order information.",
+    "Alpha12 beam search keeps the best five candidates."
+   ],
+   "seconds": 0.31
+  }
+ ],
+ "generated": "2026-12-03T15:53:21"
+}

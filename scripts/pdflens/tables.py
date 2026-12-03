@@ -440,6 +440,31 @@ def plausible_table(t: dict, figure_boxes: list | None = None,
         return False, f"fragmented_cells(median_len={med})"
     if sum(1 for c in non_empty if len(c) == 1) / len(non_empty) > 0.55:
         return False, "single_character_cells"
+    # words cut across a cell boundary ("Two C" | "olumn") mean the grid lines
+    # were invented inside running text.  A real table never splits a word, so a
+    # high rate of lowercase-to-lowercase cell joins is decisive.
+    joins = splits = 0
+    for row in t["grid"]:
+        for left, right in zip(row, row[1:]):
+            left, right = left.strip(), right.strip()
+            if not left or not right:
+                continue
+            joins += 1
+            if left[-1].islower() and right[0].islower():
+                splits += 1
+    # only wide grids qualify: in a 3-5 column table two adjacent cells starting
+    # lowercase is normal ("conv" | "layer"), while a word cut in half needs many
+    # narrow columns to produce
+    if t["n_cols"] >= 6 and joins >= 6 and splits / joins > 0.3:
+        return False, f"split_words({splits}/{joins})"
+    # cells that are whole sentences mean the "columns" are the page's text
+    # columns and the "rows" are their shared baselines: the finder is reading a
+    # two-column paragraph as a grid (found by the oracle fixture in
+    # scripts/benchmark_compare.py, which is why that fixture exists)
+    sentence_cells = sum(1 for c in non_empty
+                         if len(c.split()) >= 4 and len(c) >= 25 and c.strip()[-1:] in ".!?")
+    if sentence_cells / len(non_empty) > 0.4:
+        return False, f"sentence_cells({sentence_cells}/{len(non_empty)})"
     total = sum(len(c) for c in non_empty)
     if total < 20:
         return False, "too_little_text"

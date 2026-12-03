@@ -112,7 +112,34 @@ def _flatten(text: str) -> str:
     return t.strip().lower()
 
 
-def verify(index_dir: str, quote: str, min_score: float = 0.80) -> dict:
+def verify(index_dir: str, quote: str, min_score: float = 0.80,
+           claimed_page: int | None = None) -> dict:
+    """Is this quote really on the page it is cited from?
+
+    ``claimed_page`` turns the check into the one that matters when answering a
+    question: the agent says "page 7 says X", and either page 7 says it or the
+    answer is wrong even though the words exist somewhere in the file.  A wrong
+    page is reported as ``page_mismatch`` with the block that does contain the
+    quote, so the fix is mechanical rather than a re-read of the paper.
+    """
+    out = _verify_quote(index_dir, quote, min_score)
+    if claimed_page is None:
+        return out
+    out["claimed_page"] = int(claimed_page)
+    if not out.get("found"):
+        out["status"] = "not_found"
+        return out
+    if int(out.get("page") or 0) != int(claimed_page):
+        out["status"] = "page_mismatch"
+        out["found"] = False
+        out["suggested_block"] = out.get("block_id")
+        out["suggested_cite"] = out.get("cite")
+        out["warning"] = (f"the quote is on page {out.get('page')}, not page {claimed_page}; "
+                          f"cite {out.get('cite')} or remove the claim")
+    return out
+
+
+def _verify_quote(index_dir: str, quote: str, min_score: float = 0.80) -> dict:
     blocks = load_blocks(index_dir)
     if not blocks:
         return {"status": "failed", "reason": "no blocks.jsonl in index dir"}

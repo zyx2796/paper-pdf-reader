@@ -1,60 +1,41 @@
-# Example — one complete run
+# Example
 
-Everything in this directory is an **example**. The output files were produced by
-running the skill on a public arXiv paper (*Attention Is All You Need*) so that a
-reviewer can see the shapes without running anything. They are **not** official
-case results and **not** pre-written answers: the skill parses whatever PDF it is
-given at execution time.
-
-## Files
+Everything here is an **example**. `example-output/` was produced by running this
+skill on a public arXiv paper (*Attention Is All You Need*, pages 1–3) so a reviewer
+can see the shapes without running anything. It is **not** a pre-made answer: the
+skill parses whatever PDF it is given at execution time.
 
 | file | what it is |
 |---|---|
-| `case.example.json` | a case file with an `output_contract`, showing how a task's questions map onto `result.json → contract` |
-| `call_example.sh` | the whole flow in five commands: info → parse → find → verify → finalize → selfcheck |
-| `example-output/result.example.json` | `result.json` from that run (contract fields trimmed for size) |
-| `example-output/document.example.md` | the first ~70 lines of `document.md` plus one table excerpt |
-| `example-output/qa_report.example.json` | the self-check report from that run |
+| `case.example.json` | a case with an `output_contract`, showing how task questions map onto `result.json → contract` |
+| `call_example.sh` | the whole flow in one script: info → parse → find → verify → finalize → validate |
+| `example-output/document.example.md` | the reading view: one `[pN-bM]` anchor per paragraph, tables inline, page markers |
+| `example-output/quality.example.json` | per-page flags — which pages to look at, and why |
+| `example-output/qa_report.example.json` | the QA checks with the character accounting |
 
-## Run it on your own PDF
+## Run it yourself
 
 ```bash
 pip install -r ../requirements.txt
-./call_example.sh /path/to/paper.pdf /tmp/out
+curl -L https://arxiv.org/pdf/1706.03762v7 -o attention.pdf
+
+python3 ../scripts/pdfread.py info attention.pdf
+python3 ../scripts/pdfread.py parse attention.pdf -o out --case case.example.json
+python3 ../scripts/pdfread.py find   out --query "scaled dot-product attention" --top-k 3
+python3 ../scripts/pdfread.py verify out --quote "We trained on one machine with 8 NVIDIA P100 GPUs" --page 7
+python3 ../scripts/pdfread.py finalize out --answer optimizer="Adam with warmup"
+python3 ../scripts/pdfread.py validate out --case case.example.json
 ```
 
-## What the example shows
+## What the example demonstrates
 
-1. **Invocation is one command.** `parse` needs a path and an output directory.
-2. **The contract is filled where it can be.** `title` comes back `provided`
-   (derived from the page-1 layout); `lr_schedule` is `requires_reading` until the
-   agent answers it; `optimizer` / `reported_bleu` / `uncertainty` stay missing
-   after the single answer in the script — so `finalize` reports `partial` with
-   `contract_fields_missing: ["optimizer", "reported_bleu", "uncertainty"]`.
-   That is the intended behaviour: an unanswered question never looks answered.
-3. **Every paragraph carries `[pN]`.** Look at `document.example.md`: the heading
-   tree, the abstract quote block, the table with its `bbox`, the formula with its
-   number and confidence, the references list.
-4. **The QA report is readable by a machine.** `checks[]` each have `id`,
-   `status`, `metric`, `detail`; `accounting` says how many characters went in and
-   came out; `traceability.share` says how many blocks have a bbox.
-
-## Excerpt of the output shape
-
-```json
-{
- "case_id": "example-reading-001",
- "status": "partial",
- "input": {"file": "attention.pdf", "pages_in_file": 15, "modality": "digital_text"},
- "contract": {
-   "title":       {"status": "provided",  "source": "metadata.json", "value": "Attention Is All You Need"},
-   "lr_schedule": {"status": "answered",  "value": "inverse square-root decay after linear warmup",
-                   "evidence": "[p7 bbox 107.7,641.3,505.2,675.1]"},
-   "optimizer":   {"status": "requires_reading", "value": null,
-                   "why": "not a field this parser derives mechanically; answer it from document.md ..."}
- },
- "evidence": {"policy": "every block carries page (1-based) + bbox in PDF points + reading order"},
- "uncertainty": [{"check": "reading_order", "status": "warn", "detail": "..."}],
- "finalize": {"qa_status": "success", "contract_fields_missing": ["optimizer", "reported_bleu", "uncertainty"]}
-}
-```
+1. **One command in, structured output out.** `parse` needs a path; it produces the
+   reading view, the blocks, the quality report and a `result.json` skeleton.
+2. **Anchors are real.** `` `[p3-b07]` `` in `document.example.md` is the same id as
+   the block in `blocks.jsonl`, with `page: 3` and a bbox — `verify --page 3` will
+   accept or reject a quote against it.
+3. **A wrong page is caught, not argued about.** `--page 3` for a sentence on page 7
+   returns `page_mismatch` plus `suggested_block: p7-b06`.
+4. **Honest status.** `attention.pdf` parses to `success` with one warning (the
+   abstract is one block); `resnet.pdf` parses to `partial` because 48 characters
+   have no Unicode mapping. The status is the QA verdict, not the parser's mood.

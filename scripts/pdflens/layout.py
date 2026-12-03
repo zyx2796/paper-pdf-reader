@@ -22,6 +22,54 @@ def body_region(lines: list, page_h: float) -> tuple:
     return float(top), float(bot)
 
 
+def _untouched_band(lines: list, page_w: float, total_chars: int) -> tuple | None:
+    """Widest vertical band that almost no line crosses, if both sides are prose.
+
+    Used only when the occupancy test already decided "one column": it asks the
+    stricter question "is there a band that nothing but a title crosses".  The
+    tolerance is what makes a short page work — one full-width title over 13 lines
+    is 8%, well inside it — while a strip inside a table fails, because every row
+    of the table crosses it.
+    """
+    if not lines:
+        return None
+    step = 1.0
+    n = int(page_w / step) + 2
+    touched = [0] * n
+    for ln in lines:
+        b = ln["bbox"]
+        for k in range(max(0, int(b[0] / step)), min(n - 1, int(b[2] / step)) + 1):
+            touched[k] += 1
+    tol = max(1, int(len(lines) * 0.15))
+    band, best_width = None, 0.0
+    k = int(page_w * 0.2 / step)
+    limit = int(page_w * 0.8 / step)
+    while k < limit:
+        if touched[k] <= tol:
+            j = k
+            while j < limit and touched[j] <= tol:
+                j += 1
+            width = (j - k) * step
+            if width > best_width and width >= max(12.0, page_w * 0.02):
+                band, best_width = (k * step, j * step), width
+            k = j
+        else:
+            k += 1
+    if band is None:
+        return None
+    mid = (band[0] + band[1]) / 2.0
+    left = [l for l in lines if l["bbox"][2] <= band[0] + 1]
+    right = [l for l in lines if l["bbox"][0] >= band[1] - 1]
+    long_l = sum(1 for l in left if len(l["text"].strip()) > 30)
+    long_r = sum(1 for l in right if len(l["text"].strip()) > 30)
+    # both sides have to look like text columns, not a margin next to a figure
+    chars_l = sum(len(l["text"].strip()) for l in left) / max(1, total_chars)
+    chars_r = sum(len(l["text"].strip()) for l in right) / max(1, total_chars)
+    if long_l < 4 or long_r < 4 or chars_l < 0.15 or chars_r < 0.15:
+        return None
+    return mid, band
+
+
 def detect_columns(lines: list, page_w: float, page_h: float) -> tuple:
     """Return (columns, gutters, diagnostics)."""
     diag = {"method": "x-occupancy", "gutter_candidates": [], "rejected": []}
@@ -126,6 +174,23 @@ def detect_columns(lines: list, page_w: float, page_h: float) -> tuple:
         # a rejected slice has to be folded back into its neighbour
         cols = _rebuild_without_rejected(cols, diag["rejected"], page_w)
 
+    if len(cols) == 1:
+        # second chance for pages where the occupancy test is fooled by a short
+        # body: a band that no line crosses at all is a gutter, even if a title
+        # or a float pushed the average coverage just over the threshold
+        split = _untouched_band(lines, page_w, total_chars)
+        if split is not None:
+            x_mid, band = split
+            cols = [{"x0": 0.0, "x1": round(x_mid, 1),
+                     "width": round(x_mid, 1), "char_share": 0.0, "index": 0},
+                    {"x0": round(x_mid, 1), "x1": page_w,
+                     "width": round(page_w - x_mid, 1), "char_share": 0.0, "index": 1}]
+            gutters = [{"x0": band[0], "x1": band[1], "width": round(band[1] - band[0], 2),
+                        "clear_run": 0, "coverage": 0.0, "source": "untouched_band"}]
+            diag["fallback"] = "untouched_band"
+            for c in cols:
+                c["char_share"] = round(column_stats(c["x0"], c["x1"])[0] / total_chars, 3)
+
     for idx, c in enumerate(cols):
         c["index"] = idx
     diag["n_columns"] = len(cols)
@@ -221,7 +286,10 @@ def assign_and_order(blocks: list, bands: list) -> list:
         b["band"] = band_idx
         b["order_key"] = (band_idx, b.get("col", 0), b["bbox"][1], b["bbox"][0])
         b.setdefault("spanning", False)
-    ordered = sorted(blocks, key=lambda b: b["order_key"])
+    # every block should have a key by now; .get keeps one missing block from
+    # taking the whole page down (it would otherwise be a KeyError in a sort)
+    ordered = sorted(blocks, key=lambda b: b.get("order_key") or
+                     (b.get("band") or 0, b.get("col") or 0, b["bbox"][1], b["bbox"][0]))
     for i, b in enumerate(ordered):
         b["order"] = i
     return ordered

@@ -1,0 +1,43 @@
+# Resource declaration for the execution container.
+# The skill works with pymupdf alone; everything else is optional and detected.
+name: paper-pdf-reader
+entrypoint: scripts/pdfread.py
+runtime:
+  python: ">=3.10"
+  packages:
+    - name: pymupdf            # required; pinned range in requirements.txt
+      install: pip install "pymupdf>=1.23,<2"
+      provides: [pdf-text, pdf-bbox, pdf-table, pdf-render]
+  optional:
+    - name: tesseract          # only for pages with no text layer
+      env: PDFLENS_OCR_CMD
+      note: "set to a command taking --image {image} --out {out}; see references/failure_modes.md"
+files:
+  - path: scripts/pdfread.py
+    role: cli
+  - path: scripts/pdflens/
+    role: package
+  - path: scripts/benchmark_compare.py
+    role: harness
+  - path: scripts/selftest.py
+    role: test
+  - path: references/
+    role: docs
+  - path: bench/
+    role: evidence
+paths:
+  case: /input/case.json
+  task: /input/task.md
+  material: /input
+  work: /app/work
+  output: /app/output
+outputs:
+  - result.json
+  - document.md
+  - blocks.jsonl
+  - quality.json
+  - qa/qa_report.json
+limits:
+  skill_files: 50
+  bytes_per_file: 512000
+  bytes_total: 2097152

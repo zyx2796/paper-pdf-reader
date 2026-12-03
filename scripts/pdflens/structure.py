@@ -77,6 +77,35 @@ def dedupe(items: list) -> list:
     return out
 
 
+def tidy_affiliation(text: str) -> str:
+    """Collapse the duplicated phrases a lost superscript marker leaves behind.
+
+    "Google Brain Google Brain Google Research Google Research" is one affiliation
+    line whose footnote markers were printed as superscripts and dropped during
+    extraction, so the institution appears twice in a row.  Repeats are removed
+    phrase-first (4 words, then 3, 2, 1) so "University of Toronto" survives.
+    """
+    t = re.sub(r"\s+", " ", text).strip(" ,;")
+    t = re.sub(r"\S+@\S+", " ", t).strip(" ,;")
+    words = t.split()
+    changed = True
+    while changed and words:
+        changed = False
+        for n in (4, 3, 2, 1):
+            out, i = [], 0
+            while i < len(words):
+                chunk = words[i:i + n]
+                if chunk and words[i + n:i + 2 * n] == chunk:
+                    out.extend(chunk)
+                    i += 2 * n
+                    changed = True
+                else:
+                    out.append(words[i])
+                    i += 1
+            words = out
+    return re.sub(r"\s+", " ", " ".join(words)).strip(" ,;")
+
+
 def split_names(text: str) -> list:
     """Split a printed author line into individual names.
 
@@ -109,6 +138,18 @@ def front_matter(blocks: list, body_size: float) -> dict:
     if not p1:
         return {"title": None, "removed": []}
     abs_idx = next((i for i, b in enumerate(p1) if re.match(r"^abstract\b", b["text"].strip(), re.I)), None)
+    if abs_idx is None:
+        # No "Abstract" heading.  Front matter then ends at the first block after
+        # the title that reads like body prose.  A fixed number of blocks instead
+        # turns a page of ordinary text into "authors", which is how a paper
+        # without an abstract heading loses its whole first page.
+        size_max = max(b["size"] for b in p1)
+        t_idx = next((i for i, b in enumerate(p1) if b["size"] >= size_max - 0.6), 0)
+        abs_idx = next((i for i, b in enumerate(p1) if i > t_idx
+                        and b["size"] <= body_size * 1.02
+                        and (len(b["text"].strip()) >= 120
+                             or (len(b["text"].strip()) >= 40
+                                 and b["text"].strip()[-1:] in ".!?"))), None)
     front = p1[:abs_idx] if abs_idx is not None else p1[:8]
     if not front:
         return {"title": None, "removed": []}
@@ -134,6 +175,13 @@ def front_matter(blocks: list, body_size: float) -> dict:
     for b in run[1:]:
         removed.append(b["id"])
         b["role"] = "merged_into_title"
+    # whatever is printed above the title is a licence banner or a journal
+    # header, not the paper: keep it (with its bbox) but out of the prose flow
+    for b in p1:
+        if (b.get("order") or 0) < (first.get("order") or 0) and b.get("role") in (None, "body"):
+            b["role"] = "banner"
+            b["notes"].append("above_title")
+
     first["text"] = title
     first["role"] = "title"
     first["notes"].append("title_assembled_from_%d_blocks" % len(run))
@@ -155,7 +203,7 @@ def front_matter(blocks: list, body_size: float) -> dict:
                 continue
         if INSTITUTION_RE.search(t):
             b["role"] = "affiliation"
-            affils.append(re.sub(r"\s{2,}", " ", t))
+            affils.append(tidy_affiliation(t))
         elif len(t) < 220:
             b["role"] = "authors"
             names = split_names(t)
@@ -242,7 +290,7 @@ def detect_headings(blocks: list, body_size: float, toc: list) -> list:
     """Tag blocks that look like headings and attach number/level/normalised name."""
     heads = []
     skip = {"caption", "footnote", "reference", "table", "figure", "formula", "furniture",
-            "merged_into_title", "figure_label"} | set(FRONT_ROLES)
+            "merged_into_title", "figure_label", "banner"} | set(FRONT_ROLES)
     for b in blocks:
         if b.get("role") in skip:
             continue
@@ -412,7 +460,7 @@ def detect_metadata(blocks: list, body_size: float, front: dict | None = None) -
                 if "@" in t:
                     meta["emails"].extend(re.findall(r"[\w\.\-+]+@[\w\.\-]+", t))
                 if re.search(r"\b(University|Institute|Department|Lab|Google|Microsoft|College|School|Inc\.|Research)\b", t, re.I):
-                    meta["affiliations"].append(t)
+                    meta["affiliations"].append(tidy_affiliation(t))
                 elif "," in t and len(t) < 200 and not meta["affiliations"]:
                     meta["authors"].append(t)
     abs_head = next((b for b in p1 if b["text"].strip().lower().startswith("abstract") and b["role"] in ("heading", "body")), None)
